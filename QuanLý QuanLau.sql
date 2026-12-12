@@ -1,0 +1,192 @@
+USE master;
+GO
+
+IF EXISTS (SELECT name FROM sys.databases WHERE name = N'QuanLyQuanLau')
+BEGIN
+    ALTER DATABASE QuanLyQuanLau SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+    DROP DATABASE QuanLyQuanLau;
+END
+GO
+
+CREATE DATABASE QuanLyQuanLau;
+GO
+
+USE QuanLyQuanLau;
+GO
+
+-- 1. Bảng Khu vực
+CREATE TABLE KHU_VUC (
+    MaKV VARCHAR(10) PRIMARY KEY,
+    TenKhuVuc NVARCHAR(100) NOT NULL,
+    PhuThuVIP DECIMAL(18, 2) DEFAULT 0 CHECK (PhuThuVIP >= 0)
+);
+
+-- 2. Bảng Bàn
+CREATE TABLE BAN (
+    MaBan VARCHAR(10) PRIMARY KEY,
+    TenBan NVARCHAR(50) NOT NULL,
+    SucChua INT NOT NULL CHECK (SucChua > 0),
+    TrangThai NVARCHAR(30) NOT NULL DEFAULT N'Trống' 
+        CHECK (TrangThai IN (N'Trống', N'Đã đặt trước', N'Đang phục vụ', N'Chờ thanh toán')),
+    MaKV VARCHAR(10) NOT NULL,
+    CONSTRAINT FK_BAN_KHUVUC FOREIGN KEY (MaKV) REFERENCES KHU_VUC(MaKV)
+);
+
+-- 3. Bảng Đặt bàn (Booking)
+CREATE TABLE DAT_BAN (
+    MaDatBan VARCHAR(15) PRIMARY KEY,
+    TenKhach NVARCHAR(100) NOT NULL,
+    SDT VARCHAR(15) NOT NULL,
+    SoLuongKhach INT NOT NULL CHECK (SoLuongKhach > 0),
+    GioDenDuKien DATETIME NOT NULL,
+    TrangThai NVARCHAR(30) DEFAULT N'Chờ nhận bàn'
+        CHECK (TrangThai IN (N'Chờ nhận bàn', N'Đã nhận bàn', N'Hủy đặt')),
+    MaBan VARCHAR(10) NOT NULL,
+    CONSTRAINT FK_DATBAN_BAN FOREIGN KEY (MaBan) REFERENCES BAN(MaBan)
+);
+
+-- 4. Bảng Nhân viên
+CREATE TABLE NHAN_VIEN (
+    MaNV VARCHAR(15) PRIMARY KEY,
+    HoTen NVARCHAR(100) NOT NULL,
+    VaiTro NVARCHAR(30) NOT NULL 
+        CHECK (VaiTro IN (N'Quản lý', N'Thu ngân', N'Phục vụ', N'Bếp', N'Thủ kho', N'Admin')),
+    BoPhan NVARCHAR(30) NOT NULL 
+        CHECK (BoPhan IN (N'Sảnh', N'Thu ngân', N'Bếp', N'Kho', N'Điều hành')),
+    LoaiHopDong NVARCHAR(30) NOT NULL 
+        CHECK (LoaiHopDong IN (N'Chính thức', N'Part-time', N'Thử việc')),
+    TaiKhoan VARCHAR(50) UNIQUE NOT NULL,
+    MatKhau VARCHAR(255) NOT NULL,
+    MaPIN VARCHAR(10) NULL -- Dùng cho Quản lý duyệt hủy món / Thu ngân đăng nhập nhanh
+);
+
+-- 5. Bảng Nhật ký hệ thống (Audit Log)
+CREATE TABLE NHAT_KY_HE_THONG (
+    MaLog INT IDENTITY(1,1) PRIMARY KEY,
+    HanhDong NVARCHAR(100) NOT NULL,
+    DoiTuongTacDong NVARCHAR(100) NOT NULL,
+    ThoiDiem DATETIME DEFAULT GETDATE(),
+    LyDo NVARCHAR(255) NULL,
+    MaNV VARCHAR(15) NOT NULL,
+    CONSTRAINT FK_LOG_NHANVIEN FOREIGN KEY (MaNV) REFERENCES NHAN_VIEN(MaNV)
+);
+
+-- 6. Bảng Ca làm việc
+CREATE TABLE CA_LAM_VIEC (
+    MaCa VARCHAR(10) PRIMARY KEY,
+    TenCa NVARCHAR(50) NOT NULL,
+    GioBatDau TIME NOT NULL,
+    GioKetThuc TIME NOT NULL,
+    HeSoLuong DECIMAL(3, 1) DEFAULT 1.0 CHECK (HeSoLuong >= 1.0),
+    PhuCapCa DECIMAL(18, 2) DEFAULT 0 CHECK (PhuCapCa >= 0)
+);
+
+-- 7. Bảng Phân công & Chấm công
+CREATE TABLE PHAN_CONG_CHAM_CONG (
+    MaNV VARCHAR(15) NOT NULL,
+    MaCa VARCHAR(10) NOT NULL,
+    NgayLamViec DATE NOT NULL,
+    GioVaoThucTe DATETIME NULL,
+    GioRaThucTe DATETIME NULL,
+    SoGioQuyDoiGLV DECIMAL(5, 2) DEFAULT 0,
+    ThuongKPI DECIMAL(18, 2) DEFAULT 0,
+    TienPhat DECIMAL(18, 2) DEFAULT 0,
+    MinhChungURL VARCHAR(255) NULL,
+    TrangThai NVARCHAR(30) DEFAULT N'Chờ duyệt'
+        CHECK (TrangThai IN (N'Chờ duyệt', N'Đã duyệt', N'Đã chốt')),
+    NguoiDuyet VARCHAR(15) NULL,
+    CONSTRAINT PK_PHANCONG PRIMARY KEY (MaNV, MaCa, NgayLamViec),
+    CONSTRAINT FK_PC_NHANVIEN FOREIGN KEY (MaNV) REFERENCES NHAN_VIEN(MaNV),
+    CONSTRAINT FK_PC_CALAMVIEC FOREIGN KEY (MaCa) REFERENCES CA_LAM_VIEC(MaCa),
+    CONSTRAINT FK_PC_NGUOIDUYET FOREIGN KEY (NguoiDuyet) REFERENCES NHAN_VIEN(MaNV)
+);
+
+-- 8. Bảng Khuyến mãi (Voucher)
+CREATE TABLE KHUYEN_MAI (
+    MaCTKM VARCHAR(15) PRIMARY KEY,
+    TenChuongTrinh NVARCHAR(150) NOT NULL,
+    LoaiGiam NVARCHAR(20) NOT NULL CHECK (LoaiGiam IN (N'Phần trăm', N'Tiền mặt')),
+    GiaTriGiam DECIMAL(18, 2) NOT NULL CHECK (GiaTriGiam > 0),
+    NgayBatDau DATETIME NOT NULL,
+    NgayKetThuc DATETIME NOT NULL
+);
+
+-- 9. Bảng Hóa đơn (Order)
+CREATE TABLE HOA_DON (
+    MaHD VARCHAR(20) PRIMARY KEY,
+    GioVao DATETIME DEFAULT GETDATE(),
+    GioRa DATETIME NULL,
+    DoanhThuGop DECIMAL(18, 2) DEFAULT 0,
+    TienGiamGia DECIMAL(18, 2) DEFAULT 0,
+    PhuThu DECIMAL(18, 2) DEFAULT 0,
+    ThueVAT DECIMAL(4, 2) DEFAULT 0.08 CHECK (ThueVAT IN (0.08, 0.10)),
+    TongThanhToan DECIMAL(18, 2) DEFAULT 0,
+    PhuongThucTT NVARCHAR(30) DEFAULT N'Tiền mặt'
+        CHECK (PhuongThucTT IN (N'Tiền mặt', N'Chuyển khoản QR', N'Thẻ')),
+    TrangThai NVARCHAR(30) DEFAULT N'Đang phục vụ'
+        CHECK (TrangThai IN (N'Đang phục vụ', N'Đã thanh toán')),
+    MaBan VARCHAR(10) NOT NULL,
+    MaNV_Tao VARCHAR(15) NOT NULL,
+    MaNV_ThuNgan VARCHAR(15) NULL,
+    MaCTKM VARCHAR(15) NULL,
+    CONSTRAINT FK_HD_BAN FOREIGN KEY (MaBan) REFERENCES BAN(MaBan),
+    CONSTRAINT FK_HD_NVTAO FOREIGN KEY (MaNV_Tao) REFERENCES NHAN_VIEN(MaNV),
+    CONSTRAINT FK_HD_NVTHUNGAN FOREIGN KEY (MaNV_ThuNgan) REFERENCES NHAN_VIEN(MaNV),
+    CONSTRAINT FK_HD_KHUYENMAI FOREIGN KEY (MaCTKM) REFERENCES KHUYEN_MAI(MaCTKM)
+);
+
+-- 10. Bảng Danh mục món ăn
+CREATE TABLE DANH_MUC (
+    MaDM VARCHAR(10) PRIMARY KEY,
+    TenDanhMuc NVARCHAR(100) NOT NULL
+);
+
+-- 11. Bảng Món ăn
+CREATE TABLE MON_AN (
+    MaMon VARCHAR(15) PRIMARY KEY,
+    TenMon NVARCHAR(100) NOT NULL,
+    DonViTinh NVARCHAR(20) NOT NULL,
+    GiaBan DECIMAL(18, 2) NOT NULL CHECK (GiaBan >= 0),
+    KhungGioApDung NVARCHAR(30) DEFAULT N'Cả ngày'
+        CHECK (KhungGioApDung IN (N'Trưa', N'Tối', N'Cả ngày')),
+    TrangThai NVARCHAR(20) DEFAULT N'Còn' CHECK (TrangThai IN (N'Còn', N'Hết')),
+    MaDM VARCHAR(10) NOT NULL,
+    CONSTRAINT FK_MONAN_DANHMUC FOREIGN KEY (MaDM) REFERENCES DANH_MUC(MaDM)
+);
+
+-- 12. Bảng Chi tiết hóa đơn
+CREATE TABLE CHI_TIET_HOA_DON (
+    MaHD VARCHAR(20) NOT NULL,
+    MaMon VARCHAR(15) NOT NULL,
+    SoLuong INT NOT NULL CHECK (SoLuong > 0),
+    DonGia DECIMAL(18, 2) NOT NULL, -- Cố định giá tại thời điểm gọi món
+    GhiChuMon NVARCHAR(200) NULL,
+    TrangThaiCheBien NVARCHAR(30) DEFAULT N'Chờ bếp'
+        CHECK (TrangThaiCheBien IN (N'Chờ bếp', N'Hoàn thành', N'Đã hủy')),
+    LyDoHuy NVARCHAR(255) NULL,
+    NguoiDuyetHuy VARCHAR(15) NULL,
+    CONSTRAINT PK_CTHD PRIMARY KEY (MaHD, MaMon),
+    CONSTRAINT FK_CTHD_HOADON FOREIGN KEY (MaHD) REFERENCES HOA_DON(MaHD),
+    CONSTRAINT FK_CTHD_MONAN FOREIGN KEY (MaMon) REFERENCES MON_AN(MaMon),
+    CONSTRAINT FK_CTHD_NGUOIDUYET FOREIGN KEY (NguoiDuyetHuy) REFERENCES NHAN_VIEN(MaNV)
+);
+
+-- 13. Bảng Nguyên liệu
+CREATE TABLE NGUYEN_LIEU (
+    MaNL VARCHAR(15) PRIMARY KEY,
+    TenNguyenLieu NVARCHAR(100) NOT NULL,
+    DonViTinh NVARCHAR(20) NOT NULL,
+    TonKhoHienTai DECIMAL(10, 2) DEFAULT 0 CHECK (TonKhoHienTai >= 0),
+    TonToiThieu DECIMAL(10, 2) DEFAULT 0
+);
+
+-- 14. Bảng Định mức nguyên liệu (BOM)
+CREATE TABLE DINH_MUC_BOM (
+    MaMon VARCHAR(15) NOT NULL,
+    MaNL VARCHAR(15) NOT NULL,
+    SoLuongTieuHao DECIMAL(10, 3) NOT NULL CHECK (SoLuongTieuHao > 0),
+    CONSTRAINT PK_BOM PRIMARY KEY (MaMon, MaNL),
+    CONSTRAINT FK_BOM_MONAN FOREIGN KEY (MaMon) REFERENCES MON_AN(MaMon),
+    CONSTRAINT FK_BOM_NGUYENLIEU FOREIGN KEY (MaNL) REFERENCES NGUYEN_LIEU(MaNL)
+);
+GO

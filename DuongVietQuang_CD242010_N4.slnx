@@ -1,4 +1,9 @@
 <Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="../Users/Quang/OneDrive/Tài liệu/Desktop/New folder/Dữ liệu mẫu.sql" />
+    <File Path="../Users/Quang/OneDrive/Tài liệu/Desktop/New folder/Hàm, Thủ tục, View, Trigger.sql" />
+    <File Path="../Users/Quang/OneDrive/Tài liệu/Desktop/New folder/QuanLý QuanLau.sql" />
+  </Folder>
   <Project Path="DuongVietQuang_CD242010_N4.sqlproj">
     <Build />
     <Deploy />
